@@ -1,7 +1,7 @@
 'use strict'
 
 const scope = self.registration.scope
-const prefix = `paperlight:${scope}:`
+const prefix = `paper:${scope}:`
 const cacheName = prefix+'static-v1'
 const assets = new Set([
   'index.html','style.css','scan.js','app.js','manifest.webmanifest',

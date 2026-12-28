@@ -404,7 +404,7 @@ async function shareScan(format) {
       return
     }
     try {
-      await navigator.share({files:[file],title:'Paperlight scan'})
+      await navigator.share({files:[file],title:'Paper scan'})
       message('Pinch or double-tap to zoom.')
     } catch(error) {
       if(error.name==='AbortError') message('Sharing canceled.')

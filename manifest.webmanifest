@@ -1,6 +1,6 @@
 {
-  "name": "Paperlight — Document Scanner",
-  "short_name": "Paperlight",
+  "name": "Paper — Document Scanner",
+  "short_name": "Paper",
   "description": "Scan, straighten and save documents locally as JPG or PDF.",
   "id": "./",
   "start_url": "./",
