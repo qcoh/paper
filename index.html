@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Paperlight — Document scanner</title>
+<meta name="theme-color" content="#101a19">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="stylesheet" href="style.css">
+<script defer src="scan.js"></script>
+<script defer src="app.js"></script>
+</head>
+<body>
+<main>
+<h1 id="title">Scan a document</h1>
+<header><p id="status" role="status">Starting camera…</p><button id="restart" aria-label="Start over" title="Start over" hidden>×</button></header>
+<div id="stage">
+<div id="spinner" hidden aria-hidden="true"></div>
+<video muted playsinline autoplay hidden></video>
+<div id="empty" hidden><svg viewBox="0 0 80 96" aria-hidden="true"><path d="M14 4h35l17 17v71H14zM49 4v18h17M25 42h30M25 54h30M25 66h18"/></svg><span>Drop an image here</span></div>
+<canvas id="view" hidden></canvas>
+<canvas id="lens" width="180" height="180" hidden></canvas>
+</div>
+<div id="toolbar">
+<div class="actions options" id="filters" role="group" aria-label="Colors" hidden><button>Original</button><button>Color</button><button>B&W</button></div>
+<div class="actions options" id="edits" role="group" aria-label="Edit scan" hidden><button id="left" aria-label="Rotate left 90 degrees">↶ Left</button><button id="right" aria-label="Rotate right 90 degrees">↷ Right</button><button id="back">Edit crop</button></div>
+<div class="actions options" id="formats" role="group" aria-label="Save or share" hidden><button id="jpg">Save as JPG</button><button id="pdf">Save as PDF</button></div>
+<div id="controls">
+<div class="actions" id="capture"><button id="open">Choose image</button><input type="file" accept="image/*" hidden><button class="primary" id="snap" disabled>Capture</button></div>
+<div class="actions" id="crop" hidden><button id="reset">Full image</button><button class="primary" id="next">Preview →</button></div>
+<div class="actions" id="save" hidden><button aria-controls="filters" aria-expanded="false">Colors</button><button aria-controls="edits" aria-expanded="false">Edit</button><button class="primary" aria-controls="formats" aria-expanded="false">Share</button></div>
+</div>
+</div>
+</main>
+</body>
+</html>

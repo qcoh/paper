@@ -1,0 +1,15 @@
+{
+  "name": "Paperlight — Document Scanner",
+  "short_name": "Paperlight",
+  "description": "Scan, straighten and save documents locally as JPG or PDF.",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#101a19",
+  "theme_color": "#101a19",
+  "icons": [
+    {"src":"icon.svg","sizes":"any","type":"image/svg+xml","purpose":"any maskable"},
+    {"src":"icon-512.png","sizes":"512x512","type":"image/png","purpose":"any maskable"}
+  ]
+}
