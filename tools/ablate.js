@@ -14,14 +14,14 @@ async function run(folder) {
     try {
       const gt = JSON.parse(await fs.readFile(join(folder,id,'ground-truth.json'),'utf8'))
       const image = await loadImage(await fs.readFile(join(folder,id,'image.jpg')))
-      results.push(scoreSample(id,image,gt,detect,surface))
+      results.push(scoreSample(id,image,gt,detect,surface,results.length))
     } catch(error) {
       console.error(`${id}: ${error.message}`)
     }
   }
   if(!results.length) throw Error(`No usable samples in ${folder}`)
   console.log(`${results.length} evaluated, ${ids.length-results.length} skipped.`)
-  console.table(summarize(results).map(([variant,misses,pass,mean,p90])=>({variant,misses,pass,mean,p90})))
+  console.table(summarize(results).map(([variant,misses,pass,mean,p90,medianMs,p90Ms])=>({variant,misses,pass,mean,p90,medianMs,p90Ms})))
   await fs.writeFile('ablations.json',JSON.stringify({variants,results},null,2)+'\n')
 }
 

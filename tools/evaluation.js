@@ -1,4 +1,6 @@
 'use strict'
+
+const {performance} = require('node:perf_hooks')
 const variants = {
   baseline:{},
   'No blur':{blur:false},
@@ -23,7 +25,7 @@ function evaluate(points,{width,height,corners}) {
   return {points,distances,error,pass:Math.max(...distances)<=2}
 }
 
-function scoreSample(id,image,gt,detector,makeSurface) {
+function scoreSample(id,image,gt,detector,makeSurface,index=0) {
   if(!Array.isArray(gt.corners) || gt.corners.length!==4 || !gt.corners.every(pair=>
     Array.isArray(pair) && pair.length===2 && pair.every(v=>Number.isFinite(v) && v>=0 && v<=1)
   )) throw Error('Invalid corners')
@@ -32,8 +34,16 @@ function scoreSample(id,image,gt,detector,makeSurface) {
   const ctx = makeSurface(image.width*scale,image.height*scale)
   ctx.drawImage(image,0,0,ctx.canvas.width,ctx.canvas.height)
   const scores = {}
-  for(const [name,options] of Object.entries(variants)) {
-    scores[name] = evaluate(detector(ctx.canvas,options),gt)
+  const entries = Object.entries(variants)
+  if(index===0) {
+    for(const [,options] of entries) detector(ctx.canvas,options)
+  }
+  for(let i=0;i<entries.length;i++) {
+    const [name,options] = entries[(index+i)%entries.length]
+    const start = performance.now()
+    const points = detector(ctx.canvas,options)
+    const durationMs = performance.now()-start
+    scores[name] = {...evaluate(points,gt),durationMs}
   }
   return {id,gt,scores}
 }
@@ -43,10 +53,13 @@ function summarize(results) {
   for(const name of Object.keys(variants)) {
     const scores = results.map(row=>row.scores[name])
     const errors = scores.map(s=>s.error).filter(Number.isFinite).sort((a,b)=>a-b)
-    const n = errors.length
+    const times = scores.map(s=>s.durationMs).sort((a,b)=>a-b)
+    const n = errors.length, m = times.length
+    const medianMs = (times[Math.floor((m-1)/2)]+times[Math.floor(m/2)])/2
     const cells = [name,scores.length-n,`${scores.filter(s=>s.pass).length}/${scores.length}`,
       n ? (errors.reduce((a,b)=>a+b)/n).toFixed(2)+'%' : '—',
-      n ? errors[Math.ceil(.9*n)-1].toFixed(2)+'%' : '—']
+      n ? errors[Math.ceil(.9*n)-1].toFixed(2)+'%' : '—',
+      medianMs.toFixed(2),times[Math.ceil(.9*m)-1].toFixed(2)]
     rows.push(cells)
   }
   return rows
