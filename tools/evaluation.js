@@ -3,7 +3,6 @@
 const {performance} = require('node:perf_hooks')
 const variants = {
   baseline:{},
-  'No blur':{blur:false},
   'Single threshold':{thresholds:[160]},
   'Single angle':{angles:[0]},
   'No border rejection':{rejectBorder:false},
