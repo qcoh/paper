@@ -80,14 +80,51 @@ function cameraImage(image,{radialK,blurPx,noiseSigma},rng) {
   return output
 }
 
-function distortPoint([sx,sy],k) {
+function distortPoint([sx,sy],k,iterations=8) {
   let x = sx, y = sy
-  for(let i=0;i<8;i++) {
+  for(let i=0;i<iterations;i++) {
     const [u,v] = radial(x,y,k)
     x += sx-u
     y += sy-v
   }
   return [x,y]
+}
+
+function printShapes(ctx,points,range,paper) {
+  ctx.save()
+  ctx.clip()
+  ctx.shadowColor = 'transparent'
+  const ink = Math.round(paper-range(45,215)), inset = range(.012,.065)
+  const color = `rgb(${ink},${ink},${ink})`
+  const at = (u,v)=>[0,1].map(i=>
+    (1-v)*((1-u)*points[0][i]+u*points[1][i])+v*((1-u)*points[3][i]+u*points[2][i]))
+  ctx.strokeStyle = ctx.fillStyle = color
+  for(let i=0;i<20;i++) {
+    const u=range(.08,.92), v=range(.08,.92), r=range(.018,.09)
+    const sides = [3,4,32][i%3], phase=range(0,Math.PI)
+    polygon(ctx,Array.from({length:sides},(_,j)=>{
+      const a=phase+2*Math.PI*j/sides
+      return at(Math.max(.008,Math.min(.992,u+r*Math.cos(a))),Math.max(.008,Math.min(.992,v+r*Math.sin(a))))
+    }))
+  }
+  for(let i=0;i<4;i++) {
+    ctx.save()
+    const [x,y]=points[i], [u,v]=points[(i+1)%4]
+    const length=Math.hypot(u-x,v-y)
+    ctx.translate(x,y)
+    ctx.rotate(Math.atan2(v-y,u-x))
+    const gap=inset*length, thickness=range(2,8)
+    ctx.fillRect(.1*length,gap,.8*length,thickness)
+    ctx.lineWidth=range(2,6)
+    ctx.beginPath()
+    ctx.moveTo(.12*length,gap+thickness)
+    ctx.quadraticCurveTo(.5*length,gap+.12*length,.88*length,gap+thickness)
+    ctx.stroke()
+    for(let j=0;j<12;j++) ctx.fillRect((.14+j*.06)*length,gap+thickness,.035*length,range(.01,.06)*length)
+    ctx.restore()
+  }
+  ctx.restore()
+  return {ink,inset}
 }
 
 function render(seed,group,profile) {
@@ -126,25 +163,35 @@ function render(seed,group,profile) {
     ctx.shadowBlur = range(12,28)
     ctx.shadowOffsetY = range(4,14)
   }
-  const camera = profile==='camera' ? {
+  const shapes = profile==='shapes'
+  const camera = shapes || profile==='camera' ? {
     radialK:range(-1,1)*(group==='tight-framing' ? .004 : .025),
     blurPx:range(.45,1.3),
     noiseSigma:range(2,7),
     paperRgb:[range(-10,5),range(-8,5),range(-15,8)].map(t=>Math.round(paper+t))
   } : null
+  if(shapes) {
+    const margin = Math.min(...points.flatMap(([x,y])=>[x,y,width-x,height-y]))
+    camera.radialK = rng()<.5 ? -range(.02,.14)*Math.min(1,margin/80) : range(.035,.18)
+    camera.blurPx = range(.4,2.4)
+    camera.noiseSigma = range(2,18)
+  }
   ctx.fillStyle = camera ? `rgb(${camera.paperRgb.join(',')})` : gray(paper)
   polygon(ctx,points)
+  const print = shapes ? printShapes(ctx,points,range,paper) : null
   const image = createCanvas(width,height)
   image.getContext('2d').drawImage(source,0,0,width,height)
   const output = camera ? cameraImage(image,camera,rng) : image
-  const gt = {width,height,corners:points.map(p=>camera ? distortPoint(p,camera.radialK) : p)
+  const gt = {width,height,corners:points.map(p=>camera ? distortPoint(p,camera.radialK,shapes ? 24 : 8) : p)
     .map(([x,y])=>[x/width,y/height]),group,seed}
   if(camera) {
     gt.camera = camera
+    if(shapes) gt.print = print
+    const intervals = shapes ? 128 : 16
     gt.edges = points.map(([x,y],i)=>{
       const [u,v] = points[(i+1)%points.length]
-      return Array.from({length:17},(_,j)=>{
-        const [px,py] = distortPoint([x+(u-x)*j/16,y+(v-y)*j/16],camera.radialK)
+      return Array.from({length:intervals+1},(_,j)=>{
+        const [px,py] = distortPoint([x+(u-x)*j/intervals,y+(v-y)*j/intervals],camera.radialK,shapes ? 24 : 8)
         return [px/width,py/height]
       })
     })
@@ -154,8 +201,8 @@ function render(seed,group,profile) {
 
 async function run([folder='synthetic-dataset',countArg='100',seedArg='42',profile='clean',...extra]) {
   const count = Number(countArg), seed = Number(seedArg)
-  if(extra.length || !['clean','camera'].includes(profile) || !Number.isSafeInteger(count) || count<1 || !Number.isInteger(seed) || seed<0 || seed>0xffffffff) {
-    throw Error('Usage: node tools/generate-synthetic.js [new-output-directory] [positive-count] [uint32-seed] [clean|camera]')
+  if(extra.length || !['clean','camera','shapes'].includes(profile) || !Number.isSafeInteger(count) || count<1 || !Number.isInteger(seed) || seed<0 || seed>0xffffffff) {
+    throw Error('Usage: node tools/generate-synthetic.js [new-output-directory] [positive-count] [uint32-seed] [clean|camera|shapes]')
   }
   await fs.mkdir(folder)
   for(let i=0;i<count;i++) {

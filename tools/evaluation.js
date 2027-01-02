@@ -1,6 +1,7 @@
 'use strict'
 
 const {performance} = require('node:perf_hooks')
+const {edgeEvaluator} = require('./edges')
 const variants = {
   baseline:{},
   'Single threshold':{thresholds:[160]},
@@ -12,16 +13,16 @@ const variants = {
 function evaluate(points,{width,height,corners}) {
   if(!points) return {points:null,pass:false,error:null}
   const diagonal = Math.hypot(width,height)
-  let error = Infinity, distances
+  let error = Infinity, distances, rotation
   for(let shift=0;shift<4;shift++) {
     const values = corners.map(([x,y],i)=>{
       const p = points[(i+shift)%4]
       return 100*Math.hypot((p.x-x)*width,(p.y-y)*height)/diagonal
     })
     const mean = values.reduce((a,b)=>a+b)/4
-    if(mean<error) { error=mean; distances=values }
+    if(mean<error) { error=mean; distances=values; rotation=shift }
   }
-  return {points,distances,error,pass:Math.max(...distances)<=2}
+  return {points,rotation,distances,error,pass:Math.max(...distances)<=2}
 }
 
 function scoreSample(id,image,gt,detector,makeSurface,index=0) {
@@ -44,7 +45,12 @@ function scoreSample(id,image,gt,detector,makeSurface,index=0) {
     const durationMs = performance.now()-start
     scores[name] = {...evaluate(points,gt),durationMs}
   }
-  return {id,gt,scores}
+  const evaluator = edgeEvaluator(ctx.getImageData(0,0,ctx.canvas.width,ctx.canvas.height),gt)
+  for(const score of Object.values(scores)) {
+    const {points,rotation} = score
+    score.edges = points ? evaluator.compare(points.map((_,i)=>points[(i+rotation)%4])) : null
+  }
+  return {id,gt,gtEdges:evaluator.gt,scores}
 }
 
 function summarize(results) {

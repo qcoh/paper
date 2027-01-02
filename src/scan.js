@@ -341,4 +341,4 @@ function pdf(jpeg,w,h) {
   return new Blob(parts,{type:'application/pdf'})
 }
 
-if(typeof module!=='undefined') module.exports = {detect,surface}
+if(typeof module!=='undefined') module.exports = {detect,surface,fitEdges}
