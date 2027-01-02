@@ -21,8 +21,23 @@ function grayscale({width,height,data}) {
   return gray
 }
 
+function backgroundThresholds(gray,w,h) {
+  const histogram = new Uint32Array(256)
+  let count = 0
+  for(let y=0;y<h;y++) {
+    for(let x=0;x<w;x++) {
+      if(y>=5 && y<h-5 && x>=5 && x<w-5) continue
+      histogram[gray[y*w+x]]++
+      count++
+    }
+  }
+  let background = 0, total = 0
+  while(background<255 && (total+=histogram[background])<count/2) background++
+  return [200,230,Math.min(255,background+5),Math.min(255,background+15),Math.min(255,background+30)]
+}
+
 function detect(source,{
-  resolution=420, thresholds=[200,160,120,80,230], angles=[0,-.39,.39],
+  resolution=420, thresholds, angles=[0,-.39,.39],
   rejectBorder=true, weightFill=true
 }={}) {
   const scale = Math.min(1,resolution/Math.max(source.width,source.height))
@@ -36,7 +51,7 @@ function detect(source,{
   function add(i) {
     if(mask[i]) { mask[i]=0; queue[count++]=i }
   }
-  for(const threshold of thresholds) {
+  for(const threshold of thresholds ?? backgroundThresholds(gray,w,h)) {
     for(let i=0;i<mask.length;i++) mask[i]=gray[i]>=threshold
     for(let start=0;start<mask.length;start++) {
       if(!mask[start]) continue
