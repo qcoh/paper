@@ -36,15 +36,31 @@ function backgroundThresholds(gray,w,h) {
   return [200,230,Math.min(255,background+5),Math.min(255,background+15),Math.min(255,background+30)]
 }
 
+function smoothGray(gray,w) {
+  const temp = new Uint8Array(gray.length)
+  for(let i=0;i<gray.length;i++) {
+    const x = i%w
+    const left = x ? gray[i-1] : gray[i]
+    const right = x<w-1 ? gray[i+1] : gray[i]
+    temp[i] = (left+2*gray[i]+right+2)>>2
+  }
+  for(let i=0;i<gray.length;i++) {
+    const top = i>=w ? temp[i-w] : temp[i]
+    const bottom = i<gray.length-w ? temp[i+w] : temp[i]
+    gray[i] = (top+2*temp[i]+bottom+2)>>2
+  }
+}
+
 function detect(source,{
-  resolution=420, thresholds, angles=[0,-.39,.39],
-  rejectBorder=true, weightFill=true
+  resolution=360, thresholds, angles=[0,-.39,.39],
+  rejectBorder=true, weightFill=false, smooth=true
 }={}) {
   const scale = Math.min(1,resolution/Math.max(source.width,source.height))
   const ctx = surface(source.width*scale,source.height*scale)
   const {width:w,height:h} = ctx.canvas
   ctx.drawImage(source,0,0,w,h)
   const gray = grayscale(ctx.getImageData(0,0,w,h))
+  if(smooth) smoothGray(gray,w)
   const mask = new Uint8Array(w*h), queue = new Int32Array(w*h)
   const left=new Int32Array(h), right=new Int32Array(h)
   function edgeEvidence(q) {

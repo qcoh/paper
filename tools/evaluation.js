@@ -7,7 +7,9 @@ const variants = {
   'Single threshold':{thresholds:[160]},
   'Single angle':{angles:[0]},
   'No border rejection':{rejectBorder:false},
-  'No fill weighting':{weightFill:false}
+  'Fill weighting':{weightFill:true},
+  'No smoothing':{smooth:false},
+  'Resolution 420':{resolution:420}
 }
 
 function evaluate(points,{width,height,corners}) {
