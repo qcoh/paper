@@ -1,7 +1,7 @@
 'use strict'
 
 function surface(w,h) {
-  const canvas = document.createElement('canvas')
+  const canvas = typeof document==='undefined' ? require('@napi-rs/canvas').createCanvas(1,1) : document.createElement('canvas')
   canvas.width = Math.max(1,Math.round(w))
   canvas.height = Math.max(1,Math.round(h))
   return canvas.getContext('2d',{willReadFrequently:true})
@@ -21,11 +21,14 @@ function grayscale({width,height,data}) {
   return gray
 }
 
-function detect(source) {
-  const scale = Math.min(1,420/Math.max(source.width,source.height))
+function detect(source,{
+  resolution=420, blur=true, thresholds=[200,160,120,80,230], angles=[0,-.39,.39],
+  rejectBorder=true, weightFill=true
+}={}) {
+  const scale = Math.min(1,resolution/Math.max(source.width,source.height))
   const ctx = surface(source.width*scale,source.height*scale)
   const {width:w,height:h} = ctx.canvas
-  ctx.filter = 'blur(1px)'
+  if(blur) ctx.filter = 'blur(1px)'
   ctx.drawImage(source,0,0,w,h)
   const gray = grayscale(ctx.getImageData(0,0,w,h))
   const mask = new Uint8Array(w*h), queue = new Int32Array(w*h)
@@ -34,7 +37,7 @@ function detect(source) {
   function add(i) {
     if(mask[i]) { mask[i]=0; queue[count++]=i }
   }
-  for(const threshold of [200,160,120,80,230]) {
+  for(const threshold of thresholds) {
     for(let i=0;i<mask.length;i++) mask[i]=gray[i]>=threshold
     for(let start=0;start<mask.length;start++) {
       if(!mask[start]) continue
@@ -49,7 +52,7 @@ function detect(source) {
         add(i-w)
         add(i+w)
       }
-      if(count<w*h*.06 || border>(w+h)*.28) continue
+      if(count<w*h*.06 || (rejectBorder && border>(w+h)*.28)) continue
       left.fill(w*h)
       right.fill(-1)
       for(let j=0;j<count;j++) {
@@ -62,7 +65,7 @@ function detect(source) {
         const i=queue[j], y=Math.floor(i/w)
         if(i===left[y] || i===right[y]) queue[ends++]=i
       }
-      for(const angle of [0,-.39,.39]) {
+      for(const angle of angles) {
         const c=Math.cos(angle), s=Math.sin(angle), q=[]
         const peaks=[-Infinity,-Infinity,-Infinity,-Infinity]
         for(let j=0;j<ends;j++) {
@@ -76,7 +79,7 @@ function detect(source) {
         }
         if(!valid(q)) continue
         const area=(cross(q[0],q[1],q[2])+cross(q[0],q[2],q[3]))/2
-        const fill=count/(area*w*h), score=area*(1-Math.abs(1-fill))**2
+        const fill=count/(area*w*h), score=weightFill ? area*(1-Math.abs(1-fill))**2 : area
         if(fill>=.55 && fill<=1.15 && score>best) { best=score; points=q }
       }
     }
@@ -338,3 +341,5 @@ function pdf(jpeg,w,h) {
   push(`trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${start}\n%%EOF\n`)
   return new Blob(parts,{type:'application/pdf'})
 }
+
+if(typeof module!=='undefined') module.exports = {detect,surface}

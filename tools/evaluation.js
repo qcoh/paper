@@ -1,0 +1,55 @@
+'use strict'
+const variants = {
+  baseline:{},
+  'No blur':{blur:false},
+  'Single threshold':{thresholds:[160]},
+  'Single angle':{angles:[0]},
+  'No border rejection':{rejectBorder:false},
+  'No fill weighting':{weightFill:false}
+}
+
+function evaluate(points,{width,height,corners}) {
+  if(!points) return {points:null,pass:false,error:null}
+  const diagonal = Math.hypot(width,height)
+  let error = Infinity, distances
+  for(let shift=0;shift<4;shift++) {
+    const values = corners.map(([x,y],i)=>{
+      const p = points[(i+shift)%4]
+      return 100*Math.hypot((p.x-x)*width,(p.y-y)*height)/diagonal
+    })
+    const mean = values.reduce((a,b)=>a+b)/4
+    if(mean<error) { error=mean; distances=values }
+  }
+  return {points,distances,error,pass:Math.max(...distances)<=2}
+}
+
+function scoreSample(id,image,gt,detector,makeSurface) {
+  if(!Array.isArray(gt.corners) || gt.corners.length!==4 || !gt.corners.every(pair=>
+    Array.isArray(pair) && pair.length===2 && pair.every(v=>Number.isFinite(v) && v>=0 && v<=1)
+  )) throw Error('Invalid corners')
+  if(image.width!==gt.width || image.height!==gt.height) throw Error('Dimensions differ')
+  const scale = Math.min(1,1500/Math.max(image.width,image.height))
+  const ctx = makeSurface(image.width*scale,image.height*scale)
+  ctx.drawImage(image,0,0,ctx.canvas.width,ctx.canvas.height)
+  const scores = {}
+  for(const [name,options] of Object.entries(variants)) {
+    scores[name] = evaluate(detector(ctx.canvas,options),gt)
+  }
+  return {id,gt,scores}
+}
+
+function summarize(results) {
+  const rows = []
+  for(const name of Object.keys(variants)) {
+    const scores = results.map(row=>row.scores[name])
+    const errors = scores.map(s=>s.error).filter(Number.isFinite).sort((a,b)=>a-b)
+    const n = errors.length
+    const cells = [name,scores.length-n,`${scores.filter(s=>s.pass).length}/${scores.length}`,
+      n ? (errors.reduce((a,b)=>a+b)/n).toFixed(2)+'%' : '—',
+      n ? errors[Math.ceil(.9*n)-1].toFixed(2)+'%' : '—']
+    rows.push(cells)
+  }
+  return rows
+}
+
+module.exports = {variants,scoreSample,summarize}

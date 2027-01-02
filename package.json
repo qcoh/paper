@@ -1,0 +1,5 @@
+{
+  "private": true,
+  "scripts": { "ablate": "node tools/ablate.js", "synthetic": "node tools/generate-synthetic.js" },
+  "devDependencies": { "@napi-rs/canvas": "0.1.80" }
+}
