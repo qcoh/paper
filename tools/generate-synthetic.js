@@ -163,15 +163,40 @@ function foldedSheet(ctx,paper,fold) {
   ctx.drawImage(paper.canvas,0,0,width,height)
 }
 
+const luma = ([r,g,b])=>(77*r+150*g+29*b)/256
+
+function palette(seed,low) {
+  const rng = random(seed^0x73c1), range = (a,b)=>a+(b-a)*rng()
+  const kind = ['yellow-gray','color-gray','gray-color','different-hues','similar-hues'][(seed+Math.floor(seed/5))%5]
+  function tint(level,hue,strength) {
+    const rgb = [0,2,4].map(i=>Math.cos((hue-i)*Math.PI/3))
+    const offsets = rgb.map(x=>x-luma(rgb))
+    const scale = strength*Math.min((255-level)/Math.max(...offsets),-level/Math.min(...offsets))
+    return offsets.map(x=>Math.round(level+x*scale))
+  }
+  const yellow = kind==='yellow-gray', similar = kind==='similar-hues'
+  const level = yellow ? range(135,180) : range(80,210)
+  const hue = yellow ? range(.68,.93) : range(0,6)
+  const strength = yellow ? range(.9,1) : range(.55,.95)
+  const paperRgb = tint(level,hue,kind==='gray-color' ? 0 : strength)
+  const backgroundHue = hue+(similar ? range(.08,.25) : range(2,4))
+  const backgroundStrength = kind.endsWith('-gray') ? 0 : similar ? strength : range(.55,.95)
+  const gap = low || yellow || kind==='different-hues' ? range(-6,6) : range(-35,35)
+  const backgroundRgb = [0,.5,1].map(()=>tint(level+gap+range(-4,4),backgroundHue,backgroundStrength))
+  return {kind,paperRgb,backgroundRgb,lumaGaps:backgroundRgb.map(rgb=>luma(paperRgb)-luma(rgb))}
+}
+
 function render(seed,group,profile) {
   const rng = random(seed), range = (a,b)=>a+(b-a)*rng()
   const points = project(range,group)
   const source = createCanvas(width*2,height*2), ctx = source.getContext('2d')
   ctx.scale(2,2)
   const gray = value=>`rgb(${[value,value,value].map(Math.round).join(',')})`
-  const fold = profile==='folded' ? folds(points,seed) : null
+  const color = profile==='color' ? palette(seed,group==='low-contrast') : null
+  const fold = profile==='folded' || color ? folds(points,seed) : null
   const low = group==='low-contrast', faint = profile==='low-contrast' || (fold && low)
-  const paper = faint ? range(75,250) : range(221,250)
+  const exposure = faint ? range(75,250) : range(221,250)
+  const paper = color ? luma(color.paperRgb) : exposure
   const contrast = faint ? {paper:Math.round(paper),gaps:[]} : null
   const gap = faint ? 2+12*random(seed^0x51b7)() : 0
   const gradient = ctx.createLinearGradient(0,range(0,height),width,range(0,height))
@@ -179,7 +204,7 @@ function render(seed,group,profile) {
   for(const stop of [0,.5,1]) {
     const level = faint ? paper-gap-range(0,4) : low ? paper-range(4,28) : range(40,175)
     if(faint) contrast.gaps.push(paper-level)
-    const channels = tint.map(t=>Math.round(level+t*(faint ? .15 : low ? .25 : 1)))
+    const channels = color ? color.backgroundRgb[stop*2] : tint.map(t=>Math.round(level+t*(faint ? .15 : low ? .25 : 1)))
     gradient.addColorStop(stop,`rgb(${channels.join(',')})`)
   }
   ctx.fillStyle = gradient
@@ -211,7 +236,8 @@ function render(seed,group,profile) {
     noiseSigma:range(2,7),
     paperRgb:[range(-10,5),range(-8,5),range(-15,8)].map(t=>Math.round(paper+t))
   } : null
-  if(faint) camera.paperRgb = tint.map(t=>Math.round(paper+t*.15))
+  if(color) camera.paperRgb = color.paperRgb
+  else if(faint) camera.paperRgb = tint.map(t=>Math.round(paper+t*.15))
   if(shapes) {
     const margin = Math.min(...points.flatMap(([x,y])=>[x,y,width-x,height-y]))
     const clearance = fold ? margin-1.5*Math.abs(fold.amplitude) : margin
@@ -237,7 +263,8 @@ function render(seed,group,profile) {
   if(fold) gt.fold = fold
   if(camera) {
     gt.camera = camera
-    if(faint) gt.contrast = contrast
+    if(color) gt.color = color
+    else if(faint) gt.contrast = contrast
     if(shapes) gt.print = print
     const intervals = shapes ? 128 : 16
     gt.edges = points.map(([x,y],i)=>{
@@ -252,8 +279,8 @@ function render(seed,group,profile) {
 
 async function run([folder='synthetic-dataset',countArg='100',seedArg='42',profile='clean',...extra]) {
   const count = Number(countArg), seed = Number(seedArg)
-  if(extra.length || !['clean','camera','shapes','low-contrast','folded'].includes(profile) || !Number.isSafeInteger(count) || count<1 || !Number.isInteger(seed) || seed<0 || seed>0xffffffff) {
-    throw Error('Usage: node tools/generate-synthetic.js [new-output-directory] [positive-count] [uint32-seed] [clean|camera|shapes|low-contrast|folded]')
+  if(extra.length || !['clean','camera','shapes','low-contrast','folded','color'].includes(profile) || !Number.isSafeInteger(count) || count<1 || !Number.isInteger(seed) || seed<0 || seed>0xffffffff) {
+    throw Error('Usage: node tools/generate-synthetic.js [new-output-directory] [positive-count] [uint32-seed] [clean|camera|shapes|low-contrast|folded|color]')
   }
   await fs.mkdir(folder)
   for(let i=0;i<count;i++) {

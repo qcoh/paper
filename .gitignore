@@ -6,6 +6,7 @@
 /synthetic-shapes/
 /synthetic-low-contrast/
 /synthetic-folded/
+/synthetic-color/
 /node_modules/
 /ablations.json
 __pycache__/
