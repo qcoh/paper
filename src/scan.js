@@ -91,7 +91,7 @@ const intervals = 96
 function fitEdge(image,a,b) {
   const {width:w,height:h,data} = image
   const dx = (b.x-a.x)*(w-1), dy = (b.y-a.y)*(h-1), length = Math.hypot(dx,dy)
-  const limit = Math.floor(Math.min(length*.15,Math.min(w,h)*.12))
+  const limit = Math.floor(Math.min(length*.03,Math.min(w,h)*.024))
   if(limit<4) return null
   const nx = -dy/length, ny = dx/length, width = 2*limit+1
   let scores=new Float32Array(width), next=new Float32Array(width)
