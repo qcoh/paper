@@ -1,5 +1,6 @@
 /dataset/
 /synthetic-dataset/
+/synthetic-camera/
 /node_modules/
 /ablations.json
 __pycache__/
