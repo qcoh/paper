@@ -21,19 +21,34 @@ function grayscale({width,height,data}) {
   return gray
 }
 
-function backgroundThresholds(gray,w,h) {
+function borderMedian(data,w,h,stride=1,channel=0) {
   const histogram = new Uint32Array(256)
   let count = 0
   for(let y=0;y<h;y++) {
     for(let x=0;x<w;x++) {
-      if(y>=5 && y<h-5 && x>=5 && x<w-5) continue
-      histogram[gray[y*w+x]]++
+      if(y>=5 && y<h-5 && x===5 && w>10) x=w-5
+      histogram[data[(y*w+x)*stride+channel]]++
       count++
     }
   }
   let background = 0, total = 0
   while(background<255 && (total+=histogram[background])<count/2) background++
+  return background
+}
+
+function backgroundThresholds(gray,w,h) {
+  const background = borderMedian(gray,w,h)
   return [200,230,Math.min(255,background+5),Math.min(255,background+15),Math.min(255,background+30)]
+}
+
+function squaredColorDistance({data,width:w,height:h}) {
+  const [r,g,b] = [0,1,2].map(channel=>borderMedian(data,w,h,4,channel))
+  const distance = new Uint32Array(w*h)
+  for(let i=0,j=0;i<distance.length;i++,j+=4) {
+    const dr = data[j]-r, dg = data[j+1]-g, db = data[j+2]-b
+    distance[i] = dr*dr+dg*dg+db*db
+  }
+  return distance
 }
 
 function smoothGray(gray,w) {
@@ -53,13 +68,14 @@ function smoothGray(gray,w) {
 
 function detect(source,{
   resolution=360, thresholds, angles=[0,-.39,.39],
-  rejectBorder=true, weightFill=false, smooth=true
+  rejectBorder=true, weightFill=false, smooth=true, colorFallback=true
 }={}) {
   const scale = Math.min(1,resolution/Math.max(source.width,source.height))
   const ctx = surface(source.width*scale,source.height*scale)
   const {width:w,height:h} = ctx.canvas
   ctx.drawImage(source,0,0,w,h)
-  const gray = grayscale(ctx.getImageData(0,0,w,h))
+  const image = ctx.getImageData(0,0,w,h)
+  const gray = grayscale(image)
   if(smooth) smoothGray(gray,w)
   const mask = new Uint8Array(w*h), queue = new Int32Array(w*h)
   const left=new Int32Array(h), right=new Int32Array(h)
@@ -81,8 +97,8 @@ function detect(source,{
   function add(i) {
     if(mask[i]) { mask[i]=0; queue[count++]=i }
   }
-  for(const threshold of thresholds ?? backgroundThresholds(gray,w,h)) {
-    for(let i=0;i<mask.length;i++) mask[i]=gray[i]>=threshold
+  function segment(values,threshold) {
+    for(let i=0;i<mask.length;i++) mask[i]=values[i]>=threshold
     for(let start=0;start<mask.length;start++) {
       if(!mask[start]) continue
       count=0
@@ -129,6 +145,14 @@ function detect(source,{
         const score = base*(1+edgeEvidence(q)/30)
         if(score>best) { best=score; points=q }
       }
+    }
+  }
+  for(const threshold of thresholds ?? backgroundThresholds(gray,w,h)) segment(gray,threshold)
+  if(!points && colorFallback) {
+    const distance = squaredColorDistance(image)
+    for(const threshold of [56,10]) {
+      segment(distance,3*threshold*threshold)
+      if(points) break
     }
   }
   return points
