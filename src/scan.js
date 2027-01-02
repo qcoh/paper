@@ -22,13 +22,12 @@ function grayscale({width,height,data}) {
 }
 
 function detect(source,{
-  resolution=420, blur=true, thresholds=[200,160,120,80,230], angles=[0,-.39,.39],
+  resolution=420, thresholds=[200,160,120,80,230], angles=[0,-.39,.39],
   rejectBorder=true, weightFill=true
 }={}) {
   const scale = Math.min(1,resolution/Math.max(source.width,source.height))
   const ctx = surface(source.width*scale,source.height*scale)
   const {width:w,height:h} = ctx.canvas
-  if(blur) ctx.filter = 'blur(1px)'
   ctx.drawImage(source,0,0,w,h)
   const gray = grayscale(ctx.getImageData(0,0,w,h))
   const mask = new Uint8Array(w*h), queue = new Int32Array(w*h)
