@@ -47,6 +47,20 @@ function detect(source,{
   const gray = grayscale(ctx.getImageData(0,0,w,h))
   const mask = new Uint8Array(w*h), queue = new Int32Array(w*h)
   const left=new Int32Array(h), right=new Int32Array(h)
+  function edgeEvidence(q) {
+    let total = 0
+    for(let i=0;i<4;i++) {
+      const a = q[i], b = q[(i+1)%4]
+      const dx = (b.x-a.x)*w, dy = (b.y-a.y)*h, length = Math.hypot(dx,dy)
+      const nx = -dy/length, ny = dx/length
+      for(let j=1;j<=32;j++) {
+        const x = a.x*w+dx*j/33, y = a.y*h+dy*j/33
+        const sample = t=>gray[Math.min(h-1,Math.max(0,Math.floor(y+t*ny)))*w+Math.min(w-1,Math.max(0,Math.floor(x+t*nx)))]
+        total+=Math.max(0,Math.min(60,sample(3)-sample(-3)))
+      }
+    }
+    return total/128
+  }
   let best = 0, points = null, count
   function add(i) {
     if(mask[i]) { mask[i]=0; queue[count++]=i }
@@ -93,8 +107,11 @@ function detect(source,{
         }
         if(!valid(q)) continue
         const area=(cross(q[0],q[1],q[2])+cross(q[0],q[2],q[3]))/2
-        const fill=count/(area*w*h), score=weightFill ? area*(1-Math.abs(1-fill))**2 : area
-        if(fill>=.55 && fill<=1.15 && score>best) { best=score; points=q }
+        const fill = count/(area*w*h)
+        if(fill<.55 || fill>1.15) continue
+        const base = weightFill ? area*(1-Math.abs(1-fill))**2 : area
+        const score = base*(1+edgeEvidence(q)/30)
+        if(score>best) { best=score; points=q }
       }
     }
   }
