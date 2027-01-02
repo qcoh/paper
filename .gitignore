@@ -3,6 +3,7 @@
 /synthetic-camera/
 /synthetic-shapes/
 /synthetic-low-contrast/
+/synthetic-folded/
 /node_modules/
 /ablations.json
 __pycache__/

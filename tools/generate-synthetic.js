@@ -127,13 +127,50 @@ function printShapes(ctx,points,range,paper) {
   return {ink,inset}
 }
 
+function folds(points,seed) {
+  const rng = random(seed^0x73ac), range = (a,b)=>a+(b-a)*rng()
+  const i = rng()<.5 ? 0 : 1
+  const [a,b,c,d] = points.map((_,j)=>points[(i+j)%4])
+  const angle = Math.atan2(d[1]+c[1]-a[1]-b[1],d[0]+c[0]-a[0]-b[0])+range(-.06,.06)
+  const dx = Math.cos(angle), dy = Math.sin(angle)
+  const projections = points.map(([x,y])=>x*dx+y*dy)
+  const start = Math.min(...projections), span = Math.max(...projections)-start
+  const margin = Math.min(...points.flatMap(([x,y])=>[x,y,width-x,height-y]))
+  const amplitude = Math.min(span*range(.01,.026),margin*.45)*(rng()<.5 ? 1 : -1)
+  const positions = rng()<.5 ? [range(.42,.58)] : [range(.27,.39),range(.61,.73)]
+  const creases = positions.map((at,j)=>({at,depth:range(.25,.55)*(j ? -1 : 1)}))
+  return {dx,dy,start,span,amplitude,creases}
+}
+
+function bend(x,y,{dx,dy,start,span,amplitude,creases},sign=1) {
+  const t = ((x*dx+y*dy)-start)/span
+  let shift = .6*4*t*(1-t)
+  for(const {at,depth} of creases) shift+=depth*Math.min(t/at,(1-t)/(1-at))
+  const distance = sign*amplitude*shift
+  return [x-dy*distance,y+dx*distance]
+}
+
+function foldedSheet(ctx,paper,fold) {
+  const source = paper.getImageData(0,0,width*2,height*2).data
+  const frame = paper.createImageData(width*2,height*2)
+  for(let y=0;y<height*2;y++) for(let x=0;x<width*2;x++) {
+    const [u,v] = bend((x+.5)/2,(y+.5)/2,fold,-1)
+    if(u<0 || v<0 || u>=width || v>=height) continue
+    const src = 4*(Math.floor(v*2)*width*2+Math.floor(u*2)), dest = 4*(y*width*2+x)
+    for(let c=0;c<4;c++) frame.data[dest+c]=source[src+c]
+  }
+  paper.putImageData(frame,0,0)
+  ctx.drawImage(paper.canvas,0,0,width,height)
+}
+
 function render(seed,group,profile) {
   const rng = random(seed), range = (a,b)=>a+(b-a)*rng()
   const points = project(range,group)
   const source = createCanvas(width*2,height*2), ctx = source.getContext('2d')
   ctx.scale(2,2)
   const gray = value=>`rgb(${[value,value,value].map(Math.round).join(',')})`
-  const faint = profile==='low-contrast', low = group==='low-contrast'
+  const fold = profile==='folded' ? folds(points,seed) : null
+  const low = group==='low-contrast', faint = profile==='low-contrast' || (fold && low)
   const paper = faint ? range(75,250) : range(221,250)
   const contrast = faint ? {paper:Math.round(paper),gaps:[]} : null
   const gap = faint ? 2+12*random(seed^0x51b7)() : 0
@@ -167,7 +204,7 @@ function render(seed,group,profile) {
     ctx.shadowBlur = range(12,28)
     ctx.shadowOffsetY = range(4,14)
   }
-  const shapes = faint || profile==='shapes'
+  const shapes = !!fold || faint || profile==='shapes'
   const camera = shapes || profile==='camera' ? {
     radialK:range(-1,1)*(group==='tight-framing' ? .004 : .025),
     blurPx:range(.45,1.3),
@@ -177,18 +214,27 @@ function render(seed,group,profile) {
   if(faint) camera.paperRgb = tint.map(t=>Math.round(paper+t*.15))
   if(shapes) {
     const margin = Math.min(...points.flatMap(([x,y])=>[x,y,width-x,height-y]))
-    camera.radialK = rng()<.5 ? -range(.02,.14)*Math.min(1,margin/80) : range(.035,.18)
+    const clearance = fold ? margin-1.5*Math.abs(fold.amplitude) : margin
+    camera.radialK = rng()<.5 ? -range(.02,.14)*Math.min(1,clearance/80) : range(.035,.18)
     camera.blurPx = range(.4,2.4)
     camera.noiseSigma = range(2,18)
   }
-  ctx.fillStyle = camera ? `rgb(${camera.paperRgb.join(',')})` : gray(paper)
-  polygon(ctx,points)
-  const print = shapes ? printShapes(ctx,points,range,paper) : null
+  const sheet = fold ? createCanvas(width*2,height*2).getContext('2d') : ctx
+  if(fold) sheet.scale(2,2)
+  sheet.fillStyle = camera ? `rgb(${camera.paperRgb.join(',')})` : gray(paper)
+  polygon(sheet,points)
+  const print = shapes ? printShapes(sheet,points,range,paper) : null
+  if(fold) foldedSheet(ctx,sheet,fold)
   const image = createCanvas(width,height)
   image.getContext('2d').drawImage(source,0,0,width,height)
   const output = camera ? cameraImage(image,camera,rng) : image
-  const gt = {width,height,corners:points.map(p=>camera ? distortPoint(p,camera.radialK,shapes ? 24 : 8) : p)
-    .map(([x,y])=>[x/width,y/height]),group,seed}
+  function label(x,y) {
+    const point = fold ? bend(x,y,fold) : [x,y]
+    const [px,py] = camera ? distortPoint(point,camera.radialK,shapes ? 24 : 8) : point
+    return [px/width,py/height]
+  }
+  const gt = {width,height,corners:points.map(([x,y])=>label(x,y)),group,seed}
+  if(fold) gt.fold = fold
   if(camera) {
     gt.camera = camera
     if(faint) gt.contrast = contrast
@@ -197,8 +243,7 @@ function render(seed,group,profile) {
     gt.edges = points.map(([x,y],i)=>{
       const [u,v] = points[(i+1)%points.length]
       return Array.from({length:intervals+1},(_,j)=>{
-        const [px,py] = distortPoint([x+(u-x)*j/intervals,y+(v-y)*j/intervals],camera.radialK,shapes ? 24 : 8)
-        return [px/width,py/height]
+        return label(x+(u-x)*j/intervals,y+(v-y)*j/intervals)
       })
     })
   }
@@ -207,8 +252,8 @@ function render(seed,group,profile) {
 
 async function run([folder='synthetic-dataset',countArg='100',seedArg='42',profile='clean',...extra]) {
   const count = Number(countArg), seed = Number(seedArg)
-  if(extra.length || !['clean','camera','shapes','low-contrast'].includes(profile) || !Number.isSafeInteger(count) || count<1 || !Number.isInteger(seed) || seed<0 || seed>0xffffffff) {
-    throw Error('Usage: node tools/generate-synthetic.js [new-output-directory] [positive-count] [uint32-seed] [clean|camera|shapes|low-contrast]')
+  if(extra.length || !['clean','camera','shapes','low-contrast','folded'].includes(profile) || !Number.isSafeInteger(count) || count<1 || !Number.isInteger(seed) || seed<0 || seed>0xffffffff) {
+    throw Error('Usage: node tools/generate-synthetic.js [new-output-directory] [positive-count] [uint32-seed] [clean|camera|shapes|low-contrast|folded]')
   }
   await fs.mkdir(folder)
   for(let i=0;i<count;i++) {
