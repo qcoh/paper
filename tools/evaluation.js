@@ -4,6 +4,7 @@ const {performance} = require('node:perf_hooks')
 const {edgeEvaluator} = require('./edges')
 const variants = {
   baseline:{},
+  'No RGB fallback':{colorFallback:false},
   'Single threshold':{thresholds:[160]},
   'Single angle':{angles:[0]},
   'No border rejection':{rejectBorder:false},
