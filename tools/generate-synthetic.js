@@ -94,7 +94,7 @@ function printShapes(ctx,points,range,paper) {
   ctx.save()
   ctx.clip()
   ctx.shadowColor = 'transparent'
-  const ink = Math.round(paper-range(45,215)), inset = range(.012,.065)
+  const ink = Math.round(paper-range(45,Math.min(215,paper))), inset = range(.012,.065)
   const color = `rgb(${ink},${ink},${ink})`
   const at = (u,v)=>[0,1].map(i=>
     (1-v)*((1-u)*points[0][i]+u*points[1][i])+v*((1-u)*points[3][i]+u*points[2][i]))
@@ -133,12 +133,16 @@ function render(seed,group,profile) {
   const source = createCanvas(width*2,height*2), ctx = source.getContext('2d')
   ctx.scale(2,2)
   const gray = value=>`rgb(${[value,value,value].map(Math.round).join(',')})`
-  const paper = range(221,250), low = group==='low-contrast'
+  const faint = profile==='low-contrast', low = group==='low-contrast'
+  const paper = faint ? range(75,250) : range(221,250)
+  const contrast = faint ? {paper:Math.round(paper),gaps:[]} : null
+  const gap = faint ? 2+12*random(seed^0x51b7)() : 0
   const gradient = ctx.createLinearGradient(0,range(0,height),width,range(0,height))
   const tint = [range(-20,20),range(-20,20),range(-20,20)]
   for(const stop of [0,.5,1]) {
-    const level = low ? paper-range(4,28) : range(40,175)
-    const channels = tint.map(t=>Math.round(level+t*(low ? .25 : 1)))
+    const level = faint ? paper-gap-range(0,4) : low ? paper-range(4,28) : range(40,175)
+    if(faint) contrast.gaps.push(paper-level)
+    const channels = tint.map(t=>Math.round(level+t*(faint ? .15 : low ? .25 : 1)))
     gradient.addColorStop(stop,`rgb(${channels.join(',')})`)
   }
   ctx.fillStyle = gradient
@@ -163,13 +167,14 @@ function render(seed,group,profile) {
     ctx.shadowBlur = range(12,28)
     ctx.shadowOffsetY = range(4,14)
   }
-  const shapes = profile==='shapes'
+  const shapes = faint || profile==='shapes'
   const camera = shapes || profile==='camera' ? {
     radialK:range(-1,1)*(group==='tight-framing' ? .004 : .025),
     blurPx:range(.45,1.3),
     noiseSigma:range(2,7),
     paperRgb:[range(-10,5),range(-8,5),range(-15,8)].map(t=>Math.round(paper+t))
   } : null
+  if(faint) camera.paperRgb = tint.map(t=>Math.round(paper+t*.15))
   if(shapes) {
     const margin = Math.min(...points.flatMap(([x,y])=>[x,y,width-x,height-y]))
     camera.radialK = rng()<.5 ? -range(.02,.14)*Math.min(1,margin/80) : range(.035,.18)
@@ -186,6 +191,7 @@ function render(seed,group,profile) {
     .map(([x,y])=>[x/width,y/height]),group,seed}
   if(camera) {
     gt.camera = camera
+    if(faint) gt.contrast = contrast
     if(shapes) gt.print = print
     const intervals = shapes ? 128 : 16
     gt.edges = points.map(([x,y],i)=>{
@@ -201,8 +207,8 @@ function render(seed,group,profile) {
 
 async function run([folder='synthetic-dataset',countArg='100',seedArg='42',profile='clean',...extra]) {
   const count = Number(countArg), seed = Number(seedArg)
-  if(extra.length || !['clean','camera','shapes'].includes(profile) || !Number.isSafeInteger(count) || count<1 || !Number.isInteger(seed) || seed<0 || seed>0xffffffff) {
-    throw Error('Usage: node tools/generate-synthetic.js [new-output-directory] [positive-count] [uint32-seed] [clean|camera|shapes]')
+  if(extra.length || !['clean','camera','shapes','low-contrast'].includes(profile) || !Number.isSafeInteger(count) || count<1 || !Number.isInteger(seed) || seed<0 || seed>0xffffffff) {
+    throw Error('Usage: node tools/generate-synthetic.js [new-output-directory] [positive-count] [uint32-seed] [clean|camera|shapes|low-contrast]')
   }
   await fs.mkdir(folder)
   for(let i=0;i<count;i++) {

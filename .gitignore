@@ -2,6 +2,7 @@
 /synthetic-dataset/
 /synthetic-camera/
 /synthetic-shapes/
+/synthetic-low-contrast/
 /node_modules/
 /ablations.json
 __pycache__/
